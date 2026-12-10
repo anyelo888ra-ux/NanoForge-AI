@@ -1,0 +1,436 @@
+<!DOCTYPE html>
+<html lang="es" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NanoForge AI — Chat Forna e Imágenes Naninito-img en WebAssembly</title>
+  <meta name="description" content="Suite de IA 100% autocontenida en el navegador con WebAssembly (1 hilo CPU, sin GPU, < 3GB RAM) y API pública ligera en Vercel." />
+  <meta property="og:title" content="NanoForge AI" />
+  <meta property="og:description" content="Suite de IA 100% autocontenida en el navegador con WebAssembly (1 hilo CPU, sin GPU, < 3GB RAM) y API pública ligera en Vercel." />
+  <meta property="og:type" content="website" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@500;600;700&family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Bar: 3 zonas estrictas (Marca | Navegación | Acción principal) -->
+    <header class="topbar">
+      <a href="#top" class="brand-wordmark" id="brand-home">NanoForge AI</a>
+
+      <nav class="nav-tabs" role="tablist" aria-label="Espacios de trabajo">
+        <button
+          type="button"
+          role="tab"
+          id="tab-btn-chat"
+          class="nav-tab is-active"
+          aria-selected="true"
+          aria-controls="panel-chat"
+          data-tab="chat"
+        >
+          Chat (Forna)
+        </button>
+        <button
+          type="button"
+          role="tab"
+          id="tab-btn-images"
+          class="nav-tab"
+          aria-selected="false"
+          aria-controls="panel-images"
+          data-tab="images"
+        >
+          Imágenes (Naninito-img)
+        </button>
+        <button
+          type="button"
+          role="tab"
+          id="tab-btn-api"
+          class="nav-tab"
+          aria-selected="false"
+          aria-controls="panel-api"
+          data-tab="api"
+        >
+          API y Código
+        </button>
+      </nav>
+
+      <div class="topbar-actions">
+        <button type="button" id="btn-clear-all-cache" class="btn-secondary">
+          Limpiar caché
+        </button>
+      </div>
+    </header>
+
+    <!-- Barra de restricción y estado real de ejecución -->
+    <div class="runtime-strip" role="status" aria-live="polite">
+      <div class="runtime-badge-text">
+        <svg class="icon-sm accent-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <rect x="4" y="4" width="16" height="16" rx="2"></rect>
+          <rect x="9" y="9" width="6" height="6"></rect>
+          <path d="M9 1v3M15 1v3M9 20v3M15 20v3M20 9h3M20 14h3M1 9h3M1 14h3"></path>
+        </svg>
+        <strong>Modo Ultra-Ligero: 1 Hilo CPU | Sin GPU | &lt; 3GB RAM</strong>
+      </div>
+      <div class="runtime-meta">
+        <span id="runtime-engine-summary">Pesos locales ./models/ · WASM 1 hilo</span>
+        <span aria-hidden="true">·</span>
+        <span id="runtime-cache-summary" class="tabular-nums">Verificando caché local...</span>
+      </div>
+    </div>
+
+    <!-- Contenido principal -->
+    <main class="workspace-main">
+      <!-- PANEL 1: CHAT (FORNA) -->
+      <section
+        id="panel-chat"
+        class="workspace-panel is-active"
+        role="tabpanel"
+        aria-labelledby="tab-btn-chat"
+      >
+        <div class="panel-grid chat-layout">
+          <!-- Columna de estado local y parámetros -->
+          <aside class="panel-sidebar">
+            <div class="section-block">
+              <h1 class="panel-title">Asistente Forna</h1>
+              <p class="panel-subtitle">
+                Ejecución 100% local con <code>@wllama/wllama</code> en un único hilo WebAssembly cargando directamente desde el repositorio.
+              </p>
+            </div>
+
+            <div class="divider"></div>
+
+            <div class="section-block">
+              <span class="field-label">Origen local del modelo</span>
+              <div class="local-path-box">
+                <code id="forna-detected-path">./models/forna-135m-q4.gguf</code>
+                <span class="field-hint">
+                  Basado en SmolLM2-135M-Instruct (&lt; 95 MB). Respaldo automático en fragmentos <code>./models/forna-00001-of-00002.gguf</code>. Consulta <code>models/LEEME.txt</code>.
+                </span>
+              </div>
+
+              <div class="button-row">
+                <button type="button" id="btn-load-forna" class="btn-primary full-width">
+                  Recargar Forna local
+                </button>
+              </div>
+            </div>
+
+            <!-- Barra de progreso de descarga y caché -->
+            <div class="section-block" id="forna-progress-box">
+              <div class="progress-header">
+                <span id="forna-status-label" class="status-text">Verificando ./models/forna-135m-q4.gguf...</span>
+                <span id="forna-progress-pct" class="tabular-nums mono-meta">0%</span>
+              </div>
+              <div class="progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="forna-progress-track">
+                <div class="progress-fill" id="forna-progress-fill" style="width: 0%"></div>
+              </div>
+              <div class="progress-footer">
+                <span id="forna-bytes-label" class="tabular-nums">0.0 MB / 0.0 MB</span>
+                <span aria-hidden="true">·</span>
+                <span id="forna-cache-badge">Caché: verificando</span>
+              </div>
+            </div>
+
+            <div class="divider"></div>
+
+            <div class="section-block">
+              <div class="field-group">
+                <label for="forna-system-prompt" class="field-label">Instrucción del sistema</label>
+                <textarea id="forna-system-prompt" class="text-area" rows="3">Eres Forna, un asistente técnico conciso y útil que responde en español de forma clara y directa.</textarea>
+              </div>
+
+              <div class="two-col-fields">
+                <div class="field-group">
+                  <label for="forna-temp" class="field-label">Temperatura (<span id="forna-temp-val" class="tabular-nums">0.7</span>)</label>
+                  <input type="range" id="forna-temp" min="0" max="1.5" step="0.1" value="0.7" class="range-input" />
+                </div>
+                <div class="field-group">
+                  <label for="forna-max-tokens" class="field-label">Máx. tokens</label>
+                  <input type="number" id="forna-max-tokens" min="32" max="1024" step="32" value="256" class="text-input tabular-nums" />
+                </div>
+              </div>
+            </div>
+          </aside>
+
+          <!-- Área de conversación -->
+          <div class="chat-stage">
+            <div class="chat-toolbar">
+              <div class="chat-toolbar-info">
+                <span class="toolbar-title">Conversación activa</span>
+                <span aria-hidden="true">·</span>
+                <span id="forna-runtime-info" class="tabular-nums">n_threads = 1 · n_ctx = 2048</span>
+              </div>
+              <button type="button" id="btn-clear-chat" class="btn-ghost-sm">
+                Limpiar chat
+              </button>
+            </div>
+
+            <div id="chat-messages" class="chat-messages" aria-live="polite">
+              <div class="chat-empty-state" id="chat-empty-state">
+                <h2 class="empty-title">Conversa sin servidor con Forna</h2>
+                <p class="empty-copy">
+                  NanoForge AI carga automáticamente los pesos desde <code>./models/forna-135m-q4.gguf</code> (o sus partes divididas) usando un único hilo WebAssembly y caché persistente en el navegador.
+                </p>
+                <div class="starter-prompts">
+                  <button type="button" class="starter-btn" data-prompt="Explica qué es WebAssembly en tres frases sencillas.">
+                    Explica qué es WebAssembly en tres frases sencillas.
+                  </button>
+                  <button type="button" class="starter-btn" data-prompt="Dame 3 consejos para optimizar una PC con poca memoria RAM.">
+                    Dame 3 consejos para optimizar una PC con poca memoria RAM.
+                  </button>
+                  <button type="button" class="starter-btn" data-prompt="Escribe una función en JavaScript para formatear bytes a MB.">
+                    Escribe una función en JavaScript para formatear bytes a MB.
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <form id="chat-form" class="chat-composer">
+              <label for="chat-input" class="sr-only">Escribe tu mensaje para Forna</label>
+              <textarea
+                id="chat-input"
+                class="composer-input"
+                rows="2"
+                placeholder="Escribe tu mensaje para Forna (Enter para enviar, Shift+Enter para salto de línea)..."
+              ></textarea>
+              <div class="composer-actions">
+                <span id="chat-speed-stat" class="tabular-nums speed-stat">Listo</span>
+                <div class="composer-buttons">
+                  <button type="button" id="btn-stop-chat" class="btn-secondary is-hidden">
+                    Detener
+                  </button>
+                  <button type="submit" id="btn-send-chat" class="btn-primary">
+                    Enviar
+                  </button>
+                </div>
+              </div>
+            </form>
+          </div>
+        </div>
+      </section>
+
+      <!-- PANEL 2: IMÁGENES (NANINITO-IMG) -->
+      <section
+        id="panel-images"
+        class="workspace-panel"
+        role="tabpanel"
+        aria-labelledby="tab-btn-images"
+        hidden
+      >
+        <div class="panel-grid image-layout">
+          <aside class="panel-sidebar">
+            <div class="section-block">
+              <h1 class="panel-title">Generador Naninito-img</h1>
+              <p class="panel-subtitle">
+                Síntesis de imagen en el navegador con <code>onnxruntime-web</code> (WASM, 1 hilo CPU) cargando desde el repositorio local.
+              </p>
+            </div>
+
+            <div class="divider"></div>
+
+            <div class="section-block">
+              <span class="field-label">Origen local del modelo</span>
+              <div class="local-path-box">
+                <code id="onnx-detected-path">./models/naninito-img-int8.onnx</code>
+                <span class="field-hint">
+                  Basado en Tiny-SD / LCM ONNX INT8. Si aún no está en <code>./models/</code>, funciona automáticamente en Modo Demo Canvas.
+                </span>
+              </div>
+
+              <div class="button-row">
+                <button type="button" id="btn-load-onnx" class="btn-primary">
+                  Recargar .onnx local
+                </button>
+                <button type="button" id="btn-use-demo-canvas" class="btn-ghost">
+                  Modo Demo
+                </button>
+              </div>
+            </div>
+
+            <div class="section-block">
+              <div class="progress-header">
+                <span id="onnx-status-label" class="status-text">Verificando ./models/naninito-img-int8.onnx...</span>
+                <span id="onnx-progress-pct" class="tabular-nums mono-meta">0%</span>
+              </div>
+              <div class="progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="onnx-progress-track">
+                <div class="progress-fill" id="onnx-progress-fill" style="width: 0%"></div>
+              </div>
+              <div class="progress-footer">
+                <span id="onnx-bytes-label" class="tabular-nums">0.0 MB / 0.0 MB</span>
+                <span aria-hidden="true">·</span>
+                <span id="onnx-cache-badge">ort.env.wasm.numThreads = 1</span>
+              </div>
+            </div>
+
+            <div class="divider"></div>
+
+            <form id="image-form" class="section-block">
+              <div class="field-group">
+                <label for="image-prompt" class="field-label">Descripción de la imagen (Prompt)</label>
+                <textarea
+                  id="image-prompt"
+                  class="text-area"
+                  rows="3"
+                  placeholder="Ej. Paisaje espacial minimalista con anillos dorados y cielo oscuro..."
+                >Montañas volcánicas al atardecer con reflejo cobrizo sobre un lago sereno, estilo editorial minimalista</textarea>
+              </div>
+
+              <div class="two-col-fields">
+                <div class="field-group">
+                  <label for="image-size" class="field-label">Resolución</label>
+                  <select id="image-size" class="text-input">
+                    <option value="256">256 × 256 px (Rápido)</option>
+                    <option value="384">384 × 384 px</option>
+                    <option value="512" selected>512 × 512 px</option>
+                  </select>
+                </div>
+                <div class="field-group">
+                  <label for="image-steps" class="field-label">Pasos (<span id="image-steps-val" class="tabular-nums">12</span>)</label>
+                  <input type="range" id="image-steps" min="4" max="24" step="2" value="12" class="range-input" />
+                </div>
+              </div>
+
+              <div class="field-group">
+                <label for="image-seed" class="field-label">Semilla (Seed)</label>
+                <div class="seed-row">
+                  <input type="number" id="image-seed" value="4208" class="text-input tabular-nums" />
+                  <button type="button" id="btn-random-seed" class="btn-ghost-sm">Aleatoria</button>
+                </div>
+              </div>
+
+              <button type="submit" id="btn-generate-image" class="btn-primary full-width">
+                Generar imagen
+              </button>
+            </form>
+          </aside>
+
+          <div class="image-stage">
+            <div class="chat-toolbar">
+              <div class="chat-toolbar-info">
+                <span class="toolbar-title">Lienzo de salida</span>
+                <span aria-hidden="true">·</span>
+                <span id="image-engine-mode" class="tabular-nums">Motor: Demo Canvas Procedural</span>
+              </div>
+              <button type="button" id="btn-download-image" class="btn-secondary" disabled>
+                Descargar PNG
+              </button>
+            </div>
+
+            <div class="canvas-viewport">
+              <div class="canvas-frame">
+                <canvas id="naninito-canvas" width="512" height="512"></canvas>
+                <div class="canvas-empty-overlay" id="canvas-empty-overlay">
+                  <p class="empty-title">Listo para sintetizar</p>
+                  <p class="empty-copy">Escribe una descripción y pulsa «Generar imagen» para renderizar en 1 hilo CPU.</p>
+                </div>
+              </div>
+              <div class="canvas-meta-bar">
+                <span id="image-last-meta" class="tabular-nums">512 × 512 px · Sin generación aún</span>
+              </div>
+            </div>
+
+            <div class="gallery-strip" id="image-history" aria-label="Historial reciente de imágenes"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- PANEL 3: API Y CÓDIGO -->
+      <section
+        id="panel-api"
+        class="workspace-panel"
+        role="tabpanel"
+        aria-labelledby="tab-btn-api"
+        hidden
+      >
+        <div class="api-container">
+          <div class="api-header-grid">
+            <div>
+              <h1 class="panel-title">API Pública en Vercel y Ejecución Local</h1>
+              <p class="panel-subtitle">
+                Consume los endpoints gratuitos en <code>https://nanoforge-ai.vercel.app/api/</code> o ejecuta <strong>Forna</strong> y <strong>Naninito-img</strong> localmente en Python con los pesos de <code>./models/</code>.
+              </p>
+            </div>
+            <div class="api-repo-actions">
+              <a
+                id="link-github-repo"
+                href="https://github.com/anyelo888ra-ux/NanoForge-AI"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="btn-primary link-btn"
+              >
+                Ir a GitHub (anyelo888ra-ux)
+              </a>
+              <a
+                id="link-github-zip"
+                href="https://github.com/anyelo888ra-ux/NanoForge-AI/archive/refs/heads/main.zip"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="btn-secondary link-btn"
+              >
+                Descargar repositorio (.zip)
+              </a>
+              <button type="button" id="btn-download-starter" class="btn-ghost">
+                Descargar script activo
+              </button>
+            </div>
+          </div>
+
+          <div class="repo-summary-bar">
+            <div class="repo-summary-item">
+              <span class="field-label">API Pública Vercel</span>
+              <code class="mono-meta">https://nanoforge-ai.vercel.app/api/status</code>
+            </div>
+            <div class="repo-summary-item">
+              <span class="field-label">Repositorio oficial</span>
+              <code class="mono-meta">https://github.com/anyelo888ra-ux/NanoForge-AI</code>
+            </div>
+            <div class="repo-summary-item">
+              <span class="field-label">Pesos locales en ./models/</span>
+              <code class="mono-meta">forna-135m-q4.gguf · naninito-img-int8.onnx</code>
+            </div>
+          </div>
+
+          <div class="code-tabs" role="tablist" aria-label="Ejemplos de API y ejecución local">
+            <button type="button" class="code-tab is-active" data-code-tab="fetch-vercel">JavaScript (fetch · Vercel API)</button>
+            <button type="button" class="code-tab" data-code-tab="curl-vercel">cURL (Vercel API)</button>
+            <button type="button" class="code-tab" data-code-tab="py-forna">Python · Forna (./models/)</button>
+            <button type="button" class="code-tab" data-code-tab="py-naninito">Python · Naninito-img (./models/)</button>
+          </div>
+
+          <div class="code-surface">
+            <div class="code-surface-bar">
+              <span id="code-filename" class="mono-meta">nanoforge-vercel-api.js</span>
+              <button type="button" id="btn-copy-code" class="btn-secondary btn-compact">
+                Copiar código
+              </button>
+            </div>
+            <pre class="code-block"><code id="code-display"></code></pre>
+          </div>
+
+          <div class="api-endpoints-grid">
+            <div class="endpoint-item">
+              <h2 class="endpoint-title">POST /api/chat</h2>
+              <p class="endpoint-desc">Recibe <code>{ "prompt": "..." }</code>, devuelve JSON con respuesta de Forna en límite &lt; 10s y ruta a <code>./models/forna-135m-q4.gguf</code>.</p>
+              <div class="endpoint-meta tabular-nums">CORS abierto (*) · Plan gratuito Vercel</div>
+            </div>
+            <div class="endpoint-item">
+              <h2 class="endpoint-title">POST /api/image</h2>
+              <p class="endpoint-desc">Recibe <code>{ "prompt": "..." }</code>, devuelve JSON con imagen SVG ligera o referencia directa a <code>./models/naninito-img-int8.onnx</code>.</p>
+              <div class="endpoint-meta tabular-nums">CORS abierto (*) · Límite &lt; 10s</div>
+            </div>
+            <div class="endpoint-item">
+              <h2 class="endpoint-title">GET /api/status</h2>
+              <p class="endpoint-desc">Informa el estado en JSON de Forna y Naninito-img junto con los límites de ejecución de 1 hilo CPU y &lt; 3GB RAM.</p>
+              <div class="endpoint-meta tabular-nums">JSON · Access-Control-Allow-Origin: *</div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

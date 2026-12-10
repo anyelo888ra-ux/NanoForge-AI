@@ -1,0 +1,42 @@
+Pesos locales para NanoForge AI (carpeta ./models/)
+=====================================================
+
+Coloca aquí los archivos binarios descargados y renombrados exactamente como se indica
+para que NanoForge AI los cargue automáticamente desde el repositorio (sin URLs externas):
+
+1. Modelo de chat Forna -> ./models/forna-135m-q4.gguf
+------------------------------------------------------
+- Repositorio oficial en Hugging Face (SmolLM2-135M-Instruct-GGUF):
+  https://huggingface.co/bartowski/SmolLM2-135M-Instruct-GGUF
+
+- Descarga directa recomendada (< 95 MB, entra directo en GitHub sin dividir):
+  Q3_K_M (~93.5 MB):
+  https://huggingface.co/bartowski/SmolLM2-135M-Instruct-GGUF/resolve/main/SmolLM2-135M-Instruct-Q3_K_M.gguf
+
+- Descarga alternativa Q4_K_M (~105 MB):
+  https://huggingface.co/bartowski/SmolLM2-135M-Instruct-GGUF/resolve/main/SmolLM2-135M-Instruct-Q4_K_M.gguf
+
+- Instrucción:
+  Renombra el archivo descargado a:
+    ./models/forna-135m-q4.gguf
+
+  (Si el archivo supera los 100 MB permitidos por GitHub, divídelo con llama-gguf-split:)
+    llama-gguf-split --split --split-max-size 90M SmolLM2-135M-Instruct-Q4_K_M.gguf models/forna
+  (Eso generará ./models/forna-00001-of-00002.gguf y ./models/forna-00002-of-00002.gguf,
+   que NanoForge AI detectará automáticamente como respaldo.)
+
+
+2. Modelo de imágenes Naninito-img -> ./models/naninito-img-int8.onnx
+---------------------------------------------------------------------
+- Repositorio oficial en Hugging Face (segmind/tiny-sd):
+  https://huggingface.co/segmind/tiny-sd
+
+- Exportación / cuantización a ONNX INT8 (ejemplo con optimum-cli):
+  pip install optimum[onnxruntime] diffusers transformers
+  optimum-cli export onnx --model segmind/tiny-sd ./tiny-sd-onnx/
+  # Cuantiza el UNet o grafo principal a INT8 y renómbralo exactamente a:
+  #   ./models/naninito-img-int8.onnx
+
+- Nota:
+  Mientras ./models/naninito-img-int8.onnx no esté presente en esta carpeta,
+  la pestaña de imágenes funcionará automáticamente en Modo Demo Canvas sin errores.

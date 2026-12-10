@@ -1,0 +1,13 @@
+{
+  "name": "nanoforge-ai",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "NanoForge AI: sitio estático HTML/CSS/JS puro con Serverless Functions ligeras para Vercel.",
+  "scripts": {
+    "dev": "node --input-type=module -e \"import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path'; const root = process.cwd(); const mime = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.json': 'application/json; charset=utf-8', '.txt': 'text/plain; charset=utf-8', '.wasm': 'application/wasm', '.svg': 'image/svg+xml', '.png': 'image/png', '.gguf': 'application/octet-stream', '.onnx': 'application/octet-stream' }; http.createServer(async (req, res) => { const urlPath = (req.url || '/').split('?')[0]; if (urlPath.startsWith('/api/')) { const fnName = urlPath.slice(5).replace(/[^a-zA-Z0-9_-]/g, ''); const fnPath = path.join(root, 'api', fnName + '.js'); if (!fs.existsSync(fnPath)) { res.writeHead(404, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ ok: false, error: 'Endpoint no encontrado' })); return; } try { const mod = await import(fnPath + '?t=' + Date.now()); res.status = (code) => { res.statusCode = code; return res; }; res.json = (data) => { if (!res.getHeader('Content-Type')) res.setHeader('Content-Type', 'application/json; charset=utf-8'); res.end(JSON.stringify(data)); return res; }; await mod.default(req, res); } catch (e) { res.writeHead(500, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ ok: false, error: e.message })); } return; } let rel = urlPath === '/' ? 'index.html' : urlPath.replace(/^\\/+/, ''); const filePath = path.resolve(root, rel); if (!filePath.startsWith(root) || !fs.existsSync(filePath) || fs.statSync(filePath).isDirectory()) { res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }); res.end('Not Found'); return; } const ext = path.extname(filePath).toLowerCase(); res.writeHead(200, { 'Content-Type': mime[ext] || 'application/octet-stream', 'Content-Length': fs.statSync(filePath).size }); if (req.method === 'HEAD') { res.end(); return; } fs.createReadStream(filePath).pipe(res); }).listen(3000, '0.0.0.0', () => console.log('NanoForge AI dev server listening on http://0.0.0.0:3000'));\""
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}
