@@ -1,10 +1,27 @@
-# NanoForge AI
+<div align="center">
+  <img src="./icon.png" alt="NanoForge AI Logo" width="110" onerror="this.style.display='none'">
+  <h1>NanoForge AI</h1>
+  <p><strong>Suite de IA 100% Client-Side en WebAssembly · 1 Hilo CPU · Sin GPU · &lt; 3GB RAM</strong></p>
+  <p>
+    <a href="https://nanoforge-ai.vercel.app"><strong>Demo en Vercel</strong></a> ·
+    <a href="https://anyelo888ra-ux.github.io/NanoForge-AI/"><strong>GitHub Pages</strong></a> ·
+    <a href="https://github.com/anyelo888ra-ux/NanoForge-AI"><strong>Repositorio GitHub</strong></a>
+  </p>
+  <p>
+    <strong>Modelos oficiales en Hugging Face:</strong><br>
+    <a href="https://huggingface.co/c00lkiddv2yt/forna">c00lkiddv2yt/forna (SmolLM2-135M)</a> ·
+    <a href="https://huggingface.co/c00lkiddv2yt/naninito-img">c00lkiddv2yt/naninito-img (Tiny-SD ONNX)</a>
+  </p>
+</div>
+
+---
 
 **NanoForge AI** es una suite web de inteligencia artificial **100% estática en HTML, CSS y JavaScript puro** acompañada de una **API pública ligera en Node.js** (`/api/`) lista para desplegarse gratis en **GitHub Pages** y **Vercel** sin TypeScript, sin Vite y sin dependencias pesadas.
 
 - **Repositorio oficial:** [https://github.com/anyelo888ra-ux/NanoForge-AI](https://github.com/anyelo888ra-ux/NanoForge-AI)
 - **GitHub Pages:** [https://anyelo888ra-ux.github.io/NanoForge-AI/](https://anyelo888ra-ux.github.io/NanoForge-AI/)
 - **API Pública (Vercel):** `https://nanoforge-ai.vercel.app/api/`
+- **Modelos en Hugging Face:** [Forna](https://huggingface.co/c00lkiddv2yt/forna) · [Naninito-img](https://huggingface.co/c00lkiddv2yt/naninito-img)
 - **Perfil de recursos:** `Modo Ultra-Ligero: 1 Hilo CPU | Sin GPU | < 3GB RAM`
 
 ---

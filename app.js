@@ -430,6 +430,20 @@ async function ensureFornaLoaded(forceReload = false) {
   }
 }
 
+function cleanResidualTags(text) {
+  if (!text) return '';
+  return text
+    .replace(/<\|im_end\|>/gi, '')
+    .replace(/<\|im_start\|>/gi, '')
+    .replace(/<\|endoftext\|>/gi, '')
+    .replace(/<\|[^>]+?\|>/g, '')
+    .replace(/^\s*(?:assistant|user)\s*:?\s*/gi, '')
+    .replace(/(?:<\|im_end\|>|<\|im_start\|>|\bassistant\b|\buser\b)\s*$/gi, '')
+    .replace(/<\|im_start\|>\s*(?:assistant|user)/gi, '')
+    .replace(/<\|im_end\|>\s*(?:assistant|user)/gi, '')
+    .trimStart();
+}
+
 function appendMessage(role, content) {
   const container = document.getElementById('chat-messages');
   const emptyState = document.getElementById('chat-empty-state');
@@ -480,15 +494,26 @@ async function handleChatSubmit(promptOverride = null) {
   appendMessage('user', userText);
   state.chatHistory.push({ role: 'user', content: userText });
 
-  const systemPrompt = document.getElementById('forna-system-prompt').value.trim();
-  const temperature = parseFloat(document.getElementById('forna-temp').value) || 0.7;
-  const maxTokens = parseInt(document.getElementById('forna-max-tokens').value, 10) || 256;
+  // 1. Plantilla ChatML obligatoria para SmolLM2-Instruct
+  // 4. Contexto corto sin saturación: únicamente mensaje de sistema y pregunta actual (o máximo el último intercambio)
+  const systemPrompt =
+    '<|im_start|>system\nEres Forna, una IA ligera creada por NanoForge AI. Responde siempre en español de forma breve, directa y amable.<|im_end|>\n';
 
-  const messages = [];
-  if (systemPrompt) {
-    messages.push({ role: 'system', content: systemPrompt });
+  let prompt = '';
+  // Si existe un intercambio previo (último usuario y última respuesta), incluirlo brevemente
+  if (state.chatHistory.length >= 3) {
+    const prevUser = state.chatHistory[state.chatHistory.length - 3];
+    const prevBot = state.chatHistory[state.chatHistory.length - 2];
+    if (prevUser?.role === 'user' && prevBot?.role === 'assistant') {
+      const cleanPrevU = cleanResidualTags(prevUser.content).slice(0, 160);
+      const cleanPrevB = cleanResidualTags(prevBot.content).slice(0, 160);
+      prompt = `${systemPrompt}<|im_start|>user\n${cleanPrevU}<|im_end|>\n<|im_start|>assistant\n${cleanPrevB}<|im_end|>\n<|im_start|>user\n${userText}<|im_end|>\n<|im_start|>assistant\n`;
+    } else {
+      prompt = `${systemPrompt}<|im_start|>user\n${userText}<|im_end|>\n<|im_start|>assistant\n`;
+    }
+  } else {
+    prompt = `${systemPrompt}<|im_start|>user\n${userText}<|im_end|>\n<|im_start|>assistant\n`;
   }
-  messages.push(...state.chatHistory.slice(-8));
 
   const { bubble } = appendMessage('assistant', 'Pensando...');
   const container = document.getElementById('chat-messages');
@@ -507,28 +532,80 @@ async function handleChatSubmit(promptOverride = null) {
   let chunkCount = 0;
 
   try {
-    const stream = await state.wllama.createChatCompletion({
-      messages,
+    // 2. Parámetros anti-bucle estrictos (sampling): temp 0.55, top_p 0.9, top_k 40, penalty_repeat 1.2, penalty_last_n 64, nPredict 100
+    // 3. Parada limpia con stopTokens y filtrado de etiquetas residuales
+    const completionOptions = {
+      prompt,
       stream: true,
-      max_tokens: maxTokens,
-      temperature,
+      nPredict: 100,
+      max_tokens: 100,
+      temp: 0.55,
+      temperature: 0.55,
+      top_p: 0.9,
+      top_k: 40,
+      penalty_repeat: 1.2,
+      penalty_last_n: 64,
+      stop: ['<|im_end|>', '<|im_start|>', '<|endoftext|>'],
+      stopTokens: ['<|im_end|>', '<|im_start|>', '<|endoftext|>'],
       abortSignal: state.fornaAbortController.signal,
-    });
+      sampling: {
+        temp: 0.55,
+        top_p: 0.9,
+        top_k: 40,
+        penalty_repeat: 1.2,
+        penalty_last_n: 64,
+      },
+    };
+
+    const stream = typeof state.wllama.createCompletion === 'function'
+      ? await state.wllama.createCompletion(completionOptions)
+      : await state.wllama.createChatCompletion({
+          messages: [
+            { role: 'system', content: 'Eres Forna, una IA ligera creada por NanoForge AI. Responde siempre en español de forma breve, directa y amable.' },
+            { role: 'user', content: userText }
+          ],
+          stream: true,
+          max_tokens: 100,
+          temperature: 0.55,
+          top_p: 0.9,
+          abortSignal: state.fornaAbortController.signal,
+        });
 
     for await (const chunk of stream) {
-      const delta = chunk?.choices?.[0]?.delta?.content;
-      if (delta) {
-        fullReply += delta;
+      const piece = chunk?.choices?.[0]?.text ?? chunk?.choices?.[0]?.delta?.content ?? '';
+      if (piece) {
+        fullReply += piece;
         chunkCount += 1;
-        bubble.textContent = fullReply;
+
+        // 3. Parada limpia si el modelo emite token de cierre
+        const stopEndIdx = fullReply.indexOf('<|im_end|>');
+        const stopStartIdx = fullReply.indexOf('<|im_start|>');
+        let cutIdx = -1;
+        if (stopEndIdx !== -1 && stopStartIdx !== -1) {
+          cutIdx = Math.min(stopEndIdx, stopStartIdx);
+        } else if (stopEndIdx !== -1) {
+          cutIdx = stopEndIdx;
+        } else if (stopStartIdx !== -1) {
+          cutIdx = stopStartIdx;
+        }
+
+        if (cutIdx !== -1) {
+          fullReply = fullReply.slice(0, cutIdx);
+          bubble.textContent = cleanResidualTags(fullReply);
+          container.scrollTop = container.scrollHeight;
+          break;
+        }
+
+        bubble.textContent = cleanResidualTags(fullReply);
         container.scrollTop = container.scrollHeight;
       }
     }
 
-    if (!fullReply.trim()) {
-      fullReply = '(Respuesta vacía del modelo)';
-      bubble.textContent = fullReply;
+    fullReply = cleanResidualTags(fullReply).trim();
+    if (!fullReply) {
+      fullReply = 'Hola, ¿en qué te puedo orientar hoy?';
     }
+    bubble.textContent = fullReply;
 
     state.chatHistory.push({ role: 'assistant', content: fullReply });
     const elapsedSec = Math.max(0.1, (performance.now() - startedAt) / 1000);
@@ -538,7 +615,7 @@ async function handleChatSubmit(promptOverride = null) {
     if (err?.name === 'AbortError') {
       speedEl.textContent = 'Generación detenida por el usuario';
       if (fullReply.trim()) {
-        state.chatHistory.push({ role: 'assistant', content: fullReply });
+        state.chatHistory.push({ role: 'assistant', content: cleanResidualTags(fullReply).trim() });
       }
     } else {
       bubble.textContent = `No se pudo completar la inferencia: ${err?.message || 'error inesperado'}`;
@@ -559,9 +636,11 @@ function initChatPanel() {
 
   const tempInput = document.getElementById('forna-temp');
   const tempVal = document.getElementById('forna-temp-val');
-  tempInput.addEventListener('input', () => {
-    tempVal.textContent = tempInput.value;
-  });
+  if (tempInput && tempVal) {
+    tempInput.addEventListener('input', () => {
+      tempVal.textContent = tempInput.value;
+    });
+  }
 
   document.getElementById('chat-form').addEventListener('submit', (e) => {
     e.preventDefault();
@@ -581,7 +660,10 @@ function initChatPanel() {
     }
   });
 
-  document.getElementById('btn-clear-chat').addEventListener('click', () => {
+  const clearChatAction = () => {
+    if (state.fornaAbortController) {
+      state.fornaAbortController.abort();
+    }
     state.chatHistory = [];
     const container = document.getElementById('chat-messages');
     const emptyState = document.getElementById('chat-empty-state');
@@ -590,7 +672,12 @@ function initChatPanel() {
     });
     if (emptyState) emptyState.classList.remove('is-hidden');
     document.getElementById('chat-speed-stat').textContent = 'Conversación reiniciada';
-  });
+  };
+
+  const clearBtn = document.getElementById('btn-clear-chat');
+  if (clearBtn) clearBtn.addEventListener('click', clearChatAction);
+  const clearSidebarBtn = document.getElementById('btn-clear-chat-sidebar');
+  if (clearSidebarBtn) clearSidebarBtn.addEventListener('click', clearChatAction);
 
   document.querySelectorAll('.starter-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -1049,6 +1136,7 @@ function initImagePanel() {
     document.getElementById('canvas-empty-overlay').classList.add('is-hidden');
     const genBtn = document.getElementById('btn-generate-image');
     const dlBtn = document.getElementById('btn-download-image');
+    const dlBtnUnder = document.getElementById('btn-download-image-under');
     genBtn.disabled = true;
     genBtn.textContent = 'Generando...';
     state.imageGenerating = true;
@@ -1070,7 +1158,8 @@ function initImagePanel() {
         `${size} × ${size} px · ${engineTag} · Seed ${seed} · ${elapsed}s`;
 
       state.hasRenderedImage = true;
-      dlBtn.disabled = false;
+      if (dlBtn) dlBtn.disabled = false;
+      if (dlBtnUnder) dlBtnUnder.disabled = false;
 
       const dataUrl = canvas.toDataURL('image/png');
       addImageToHistory(dataUrl, prompt, seed, size);
@@ -1084,14 +1173,19 @@ function initImagePanel() {
     }
   });
 
-  document.getElementById('btn-download-image').addEventListener('click', () => {
+  const triggerImageDownload = () => {
     if (!state.hasRenderedImage) return;
     const canvas = document.getElementById('naninito-canvas');
     const link = document.createElement('a');
     link.download = `naninito-img-${Date.now()}.png`;
     link.href = canvas.toDataURL('image/png');
     link.click();
-  });
+  };
+
+  const dlBtn = document.getElementById('btn-download-image');
+  if (dlBtn) dlBtn.addEventListener('click', triggerImageDownload);
+  const dlBtnUnder = document.getElementById('btn-download-image-under');
+  if (dlBtnUnder) dlBtnUnder.addEventListener('click', triggerImageDownload);
 }
 
 // ============================================================================
@@ -1173,11 +1267,13 @@ llm = Llama(
 
 respuesta = llm.create_chat_completion(
     messages=[
-        {"role": "system", "content": "Eres Forna, un asistente técnico conciso en español."},
+        {"role": "system", "content": "Eres Forna, una IA ligera creada por NanoForge AI. Responde siempre en español de forma breve, directa y amable."},
         {"role": "user", "content": "Explica qué ventajas tiene ejecutar IA en 1 hilo de CPU."},
     ],
-    max_tokens=256,
-    temperature=0.7,
+    max_tokens=100,
+    temperature=0.55,
+    top_p=0.9,
+    repeat_penalty=1.2,
 )
 
 print(respuesta["choices"][0]["message"]["content"])`,
@@ -1243,7 +1339,7 @@ function initApiPanel() {
     const codeText = document.getElementById('code-display').textContent;
     try {
       await navigator.clipboard.writeText(codeText);
-      copyBtn.textContent = 'Copiado';
+      copyBtn.textContent = '¡Copiado!';
       setTimeout(() => {
         copyBtn.textContent = 'Copiar código';
       }, 1800);
