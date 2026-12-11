@@ -108,4 +108,3 @@ El código fuente de **NanoForge AI** se distribuye bajo la **Licencia MIT** (co
 
 - **Forna:** basado en la arquitectura ultraligera **SmolLM2-135M** ejecutada mediante `@wllama/wllama` (`llama.cpp` en WebAssembly).
 - **Naninito-img:** basado en la arquitectura ultraligera **Tiny-SD ONNX** ejecutada mediante `onnxruntime-web` (WebAssembly).
-
